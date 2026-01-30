@@ -1,46 +1,35 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
+import 'package:flutter_timezone_plus/flutter_timezone_plus.dart';
 
 class NotificationService {
-  static final FlutterLocalNotificationsPlugin _notificationsPlugin =
+  static final FlutterLocalNotificationsPlugin notificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
   static Future<void> init() async {
     tz.initializeTimeZones();
 
+    try {
+      final String? timeZoneName = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(timeZoneName!));
+    } catch (e) {
+      debugPrint("Could not get local timezone, defaulting to UTC: $e");
+      tz.setLocalLocation(tz.getLocation('UTC'));
+    }
+
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
-    const DarwinInitializationSettings iosSettings =
-        DarwinInitializationSettings(
-          requestAlertPermission: true,
-          requestBadgePermission: true,
-          requestSoundPermission: true,
-        );
-
     const InitializationSettings settings = InitializationSettings(
       android: androidSettings,
-      iOS: iosSettings,
+      iOS: DarwinInitializationSettings(),
     );
 
-    await _notificationsPlugin.initialize(settings);
+    await notificationsPlugin.initialize(settings);
   }
 
-  static Future<void> showInstantNotification(String title, String body) async {
-    const NotificationDetails details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'fitness_channel',
-        'Fitness Notifications',
-        importance: Importance.max,
-        priority: Priority.high,
-      ),
-      iOS: DarwinNotificationDetails(),
-    );
-    await _notificationsPlugin.show(0, title, body, details);
-  }
-
-  // --- NEW: Scheduled Daily Notification ---
   static Future<void> showScheduledNotification({
     required int id,
     required String title,
@@ -48,19 +37,20 @@ class NotificationService {
     required int hour,
     required int minute,
   }) async {
-    await _notificationsPlugin.zonedSchedule(
+    final scheduledTime = _nextInstanceOfTime(hour, minute);
+
+    await notificationsPlugin.zonedSchedule(
       id,
       title,
       body,
-      _nextInstanceOfTime(hour, minute),
+      scheduledTime,
       const NotificationDetails(
         android: AndroidNotificationDetails(
-          'scheduled_channel',
-          'Scheduled Reminders',
+          'fit_tracker_reminders',
+          'Fitness Reminders',
           importance: Importance.max,
           priority: Priority.high,
         ),
-        iOS: DarwinNotificationDetails(),
       ),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
@@ -79,6 +69,7 @@ class NotificationService {
       hour,
       minute,
     );
+
     if (scheduledDate.isBefore(now)) {
       scheduledDate = scheduledDate.add(const Duration(days: 1));
     }
@@ -86,10 +77,6 @@ class NotificationService {
   }
 
   static Future<void> cancelNotification(int id) async {
-    await _notificationsPlugin.cancel(id);
-  }
-
-  static Future<void> cancelAll() async {
-    await _notificationsPlugin.cancelAll();
+    await notificationsPlugin.cancel(id);
   }
 }

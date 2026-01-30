@@ -300,8 +300,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
     );
   }
 
-  // --- Helpers ---
-
   Widget _buildMacroCard(
     String amount,
     String label,

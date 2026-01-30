@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fit_tracker_app/api_service/apiservice.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class LogWorkoutScreen extends StatefulWidget {
   const LogWorkoutScreen({super.key});
@@ -9,7 +10,6 @@ class LogWorkoutScreen extends StatefulWidget {
 }
 
 class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
-  // 1. Controllers
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _setsController = TextEditingController();
   final TextEditingController _repsController = TextEditingController();
@@ -31,47 +31,71 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
 
   void _saveWorkout() async {
     final String exerciseName = _nameController.text.trim();
-    final int sets = int.tryParse(_setsController.text) ?? 0;
-    final int reps = int.tryParse(_repsController.text) ?? 0;
-    final int weight = int.tryParse(_weightController.text) ?? 0;
-    final int duration = int.tryParse(_durationController.text) ?? 0;
 
     if (exerciseName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter an exercise name')),
-      );
+      _showSnackBar('Please enter an exercise name');
+      return;
+    }
+
+    if (_setsController.text.isEmpty || _repsController.text.isEmpty) {
+      _showSnackBar('Please enter sets and reps');
       return;
     }
 
     setState(() => _isLoading = true);
 
     try {
-      await _apiService.sendWorkout(exerciseName, sets, reps, weight, duration);
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? userId = prefs.getString('user_id');
+
+      if (userId == null || userId == "null" || userId.isEmpty) {
+        _showSnackBar('User ID not found. Please set your profile first.');
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      final bool success = await _apiService.sendWorkout(
+        userId: userId,
+        exercise: exerciseName,
+        sets: int.tryParse(_setsController.text) ?? 0,
+        reps: int.tryParse(_repsController.text) ?? 0,
+        weight: int.tryParse(_weightController.text) ?? 0,
+        duration: int.tryParse(_durationController.text) ?? 0,
+      );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Workout Saved Successfully!'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        if (success) {
+          _showSnackBar('Workout Saved Successfully!', isError: false);
 
-        _nameController.clear();
-        _setsController.clear();
-        _repsController.clear();
-        _weightController.clear();
-        _durationController.clear();
+          _clearFields();
+          Navigator.pop(context);
+        } else {
+          _showSnackBar('Server rejected workout data (Error 400).');
+        }
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Error: Could not reach server.')),
-        );
-      }
+      if (mounted) _showSnackBar('Connection Error: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _clearFields() {
+    _nameController.clear();
+    _setsController.clear();
+    _repsController.clear();
+    _weightController.clear();
+    _durationController.clear();
+  }
+
+  void _showSnackBar(String message, {bool isError = true}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.red : Colors.green,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -80,36 +104,7 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
       backgroundColor: const Color(0xFFF8F9FA),
       body: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.only(top: 50, bottom: 20),
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFFFF8C3B), Color(0xFFE52E71)],
-              ),
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
-                  onPressed: () => Navigator.pop(context),
-                ),
-                const Expanded(
-                  child: Text(
-                    'Log Workout',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 48),
-              ],
-            ),
-          ),
-
+          _buildHeader(),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
@@ -123,7 +118,6 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
                     TextInputType.text,
                   ),
                   const SizedBox(height: 20),
-
                   Row(
                     children: [
                       Expanded(
@@ -144,94 +138,14 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
-
                   _buildLabel("Duration (minutes)"),
                   _buildTextField(
                     "45",
                     _durationController,
                     TextInputType.number,
                   ),
-                  const SizedBox(height: 25),
-
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 10,
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          "Recent Exercises",
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 15),
-                        _buildRecentItem(
-                          "Bench Press",
-                          "3 sets x 12 reps • 60kg",
-                          Icons.fitness_center,
-                          Colors.orange.shade50,
-                        ),
-                        _buildRecentItem(
-                          "Squats",
-                          "4 sets x 10 reps • 80kg",
-                          Icons.show_chart,
-                          Colors.green.shade50,
-                        ),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 30),
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(30),
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFFF8C3B), Color(0xFFE52E71)],
-                        ),
-                      ),
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : _saveWorkout,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          shadowColor: Colors.transparent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Text(
-                                'Save Workout',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
+                  _buildSubmitButton(),
                 ],
               ),
             ),
@@ -241,20 +155,73 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
     );
   }
 
-  // --- Helper Methods ---
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.only(top: 50, bottom: 20),
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFFF8C3B), Color(0xFFE52E71)],
+        ),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
+          const Expanded(
+            child: Text(
+              'Log Workout',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(width: 48),
+        ],
+      ),
+    );
+  }
 
-  Widget _buildLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 4),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          color: Colors.black87,
+  Widget _buildSubmitButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 55,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(30),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFF8C3B), Color(0xFFE52E71)],
+          ),
+        ),
+        child: ElevatedButton(
+          onPressed: _isLoading ? null : _saveWorkout,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(30),
+            ),
+          ),
+          child: _isLoading
+              ? const CircularProgressIndicator(color: Colors.white)
+              : const Text(
+                  'Save Workout',
+                  style: TextStyle(color: Colors.white, fontSize: 18),
+                ),
         ),
       ),
     );
   }
+
+  Widget _buildLabel(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(text, style: const TextStyle(fontWeight: FontWeight.bold)),
+  );
 
   Widget _buildTextField(
     String hint,
@@ -268,18 +235,7 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
         hintText: hint,
         filled: true,
         fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade200),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade200),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
@@ -295,45 +251,6 @@ class _LogWorkoutScreenState extends State<LogWorkoutScreen> {
         _buildLabel(label),
         _buildTextField(hint, controller, TextInputType.number),
       ],
-    );
-  }
-
-  Widget _buildRecentItem(
-    String title,
-    String subtitle,
-    IconData icon,
-    Color bgColor,
-  ) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: const Color(0xFFE52E71), size: 20),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(color: Colors.grey, fontSize: 12),
-      ),
-      trailing: TextButton(
-        onPressed: () {
-          _nameController.text = title;
-        },
-        child: const Text(
-          "Use",
-          style: TextStyle(
-            color: Color(0xFFFF8C3B),
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
     );
   }
 }

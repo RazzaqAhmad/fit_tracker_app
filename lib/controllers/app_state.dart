@@ -5,7 +5,7 @@ class AppState extends ChangeNotifier {
   String? profileImage;
 
   int calorieGoal = 2200;
-  int caloriesConsumed = 1250;
+  int caloriesConsumed = 0;
   double waterGoal = 3.0;
   double waterConsumed = 2.1;
 

@@ -2,6 +2,7 @@ import 'package:fit_tracker_app/api_service/apiservice.dart';
 import 'package:flutter/material.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../controllers/app_state.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -24,10 +25,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     initPlatformState();
+    _fetchProfile();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fetchUserProfile();
-      _fetchWorkouts();
+      _loadAllData();
     });
+
     appState.addListener(_refreshUI);
   }
 
@@ -41,24 +43,53 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _fetchUserProfile() async {
-    final userData = await ApiService().fetchUserProfile();
-    if (userData != null) {
-      appState.updateName(userData['fullName'] ?? 'User');
+  Future<void> _loadAllData() async {
+    await _fetchProfile();
+
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? userId = prefs.getString('user_id');
+    if (userId != null) {
+      await _fetchWorkouts(userId);
     }
   }
 
-  Future<void> _fetchWorkouts() async {
-    setState(() => _isLoadingWorkouts = true);
+  Future<void> _fetchProfile() async {
     try {
-      final data = await ApiService().fetchWorkouts();
-      if (data != null) {
-        setState(() {
-          _recentWorkouts = data;
-        });
+      final userData = await ApiService().fetchUserProfile();
+      if (userData != null && mounted) {
+        print("Fetched user data: $userData");
+
+        appState.updateName(userData['fullName'] ?? 'User');
       }
     } catch (e) {
-      debugPrint("Error fetching workouts: $e");
+      debugPrint("Profile Fetch Error: $e");
+    }
+  }
+
+  Future<void> _fetchWorkouts([String? manualUserId]) async {
+    if (!mounted) return;
+    setState(() => _isLoadingWorkouts = true);
+
+    try {
+      String? idToUse = manualUserId;
+
+      if (idToUse == null) {
+        final prefs = await SharedPreferences.getInstance();
+        idToUse = prefs.getString('user_id');
+      }
+
+      if (idToUse != null && idToUse.isNotEmpty) {
+        final data = await ApiService().fetchWorkouts(idToUse);
+        if (mounted) {
+          setState(() {
+            _recentWorkouts = data;
+          });
+        }
+      } else {
+        debugPrint("Workouts fetch failed: No user_id found.");
+      }
+    } catch (e) {
+      debugPrint("Workouts Fetch Error: $e");
     } finally {
       if (mounted) setState(() => _isLoadingWorkouts = false);
     }
@@ -87,14 +118,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    int stepGoal = 10000;
+    const int stepGoal = 10000;
     int currentSteps = int.tryParse(_steps) ?? 0;
     double progress = (currentSteps / stepGoal).clamp(0.0, 1.0);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       body: RefreshIndicator(
-        onRefresh: _fetchWorkouts,
+        color: const Color(0xFFE52E71),
+        onRefresh: () => _loadAllData(),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
@@ -286,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               TextButton(
-                onPressed: _fetchWorkouts,
+                onPressed: () => _fetchWorkouts(),
                 child: const Text(
                   "Refresh",
                   style: TextStyle(color: Colors.orange),
@@ -295,23 +327,25 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           if (_isLoadingWorkouts)
-            const Center(child: CircularProgressIndicator())
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: CircularProgressIndicator(),
+            )
           else if (_recentWorkouts.isEmpty)
-            const Text(
-              "No workouts logged today",
-              style: TextStyle(color: Colors.grey),
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                "No workouts logged today",
+                style: TextStyle(color: Colors.grey),
+              ),
             )
           else
             ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _recentWorkouts.length,
-              itemBuilder: (context, index) {
-                return _buildExpandableWorkoutTile(
-                  _recentWorkouts[index],
-                  index,
-                );
-              },
+              itemBuilder: (context, index) =>
+                  _buildExpandableWorkoutTile(_recentWorkouts[index], index),
             ),
         ],
       ),
@@ -320,13 +354,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildExpandableWorkoutTile(dynamic workout, int index) {
     bool isExpanded = _expandedIndex == index;
-
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _expandedIndex = isExpanded ? null : index;
-        });
-      },
+      onTap: () => setState(() => _expandedIndex = isExpanded ? null : index),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         margin: const EdgeInsets.only(bottom: 15),
@@ -363,7 +392,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       Text(
-                        "${workout['duration']} min • ${workout['weight']} kg",
+                        "${workout['duration'] ?? 0} min • ${workout['weight'] ?? 0} kg",
                         style: const TextStyle(
                           color: Colors.grey,
                           fontSize: 13,
@@ -383,9 +412,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildDetailItem("Sets", "${workout['sets']}"),
-                  _buildDetailItem("Reps", "${workout['reps']}"),
-                  _buildDetailItem("Weight", "${workout['weight']}kg"),
+                  _buildDetailItem("Sets", "${workout['sets'] ?? 0}"),
+                  _buildDetailItem("Reps", "${workout['reps'] ?? 0}"),
+                  _buildDetailItem("Weight", "${workout['weight'] ?? 0}kg"),
                 ],
               ),
             ],

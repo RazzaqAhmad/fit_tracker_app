@@ -1,8 +1,10 @@
 import 'dart:io';
-import 'package:fit_tracker_app/api_service/apiservice.dart';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:fit_tracker_app/api_service/apiservice.dart';
 import 'dashboardscreen.dart';
 
 class Setgoal extends StatefulWidget {
@@ -21,7 +23,8 @@ class _SetgoalState extends State<Setgoal> {
   final TextEditingController _heightController = TextEditingController();
 
   String _selectedGoal = 'Lose Weight';
-  File? _imageFile;
+  XFile? _imageFile;
+  Uint8List? _webImage;
   bool _isLoading = false;
 
   @override
@@ -46,7 +49,15 @@ class _SetgoalState extends State<Setgoal> {
     );
 
     if (pickedFile != null) {
-      setState(() => _imageFile = File(pickedFile.path));
+      if (kIsWeb) {
+        final bytes = await pickedFile.readAsBytes();
+        setState(() {
+          _webImage = bytes;
+          _imageFile = pickedFile;
+        });
+      } else {
+        setState(() => _imageFile = pickedFile);
+      }
     }
   }
 
@@ -59,7 +70,11 @@ class _SetgoalState extends State<Setgoal> {
     setState(() => _isLoading = true);
 
     try {
-      bool success = await ApiService().saveProfileWithImage(
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      String? existingUserId = prefs.getString('user_id');
+
+      String? assignedId = await ApiService().saveProfileWithImage(
+        userId: existingUserId,
         name: _nameController.text,
         age: _ageController.text,
         weight: _weightController.text,
@@ -68,20 +83,20 @@ class _SetgoalState extends State<Setgoal> {
         image: _imageFile,
       );
 
-      if (success) {
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
+      if (assignedId != null) {
+        await prefs.setString('user_id', assignedId);
         await prefs.setBool('isGoalSet', true);
 
         if (!mounted) return;
 
-        _showSnackBar("Profile saved successfully!", isError: false);
+        _showSnackBar("Profile saved! ID: $assignedId", isError: false);
 
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (context) => const DashboardScreen()),
         );
       } else {
-        _showSnackBar("Server rejected the update.");
+        _showSnackBar("Failed to save profile. Please try again.");
       }
     } catch (e) {
       _showSnackBar("Connection error: $e");
@@ -165,6 +180,22 @@ class _SetgoalState extends State<Setgoal> {
   }
 
   Widget _buildAvatarPicker() {
+    ImageProvider? imageProvider;
+
+    if (_imageFile != null) {
+      if (kIsWeb && _webImage != null) {
+        imageProvider = MemoryImage(_webImage!);
+      } else {
+        imageProvider = FileImage(
+          Uri.file(_imageFile!.path).toFilePath() as File,
+        );
+      }
+    } else if (widget.existingData?['profileImage'] != null) {
+      imageProvider = NetworkImage(
+        '${ApiService.baseUrl}/uploads/${widget.existingData!['profileImage']}',
+      );
+    }
+
     return Stack(
       children: [
         GestureDetector(
@@ -172,17 +203,8 @@ class _SetgoalState extends State<Setgoal> {
           child: CircleAvatar(
             radius: 60,
             backgroundColor: Colors.white,
-            backgroundImage: _imageFile != null
-                ? FileImage(_imageFile!)
-                : (widget.existingData?['profileImage'] != null
-                      ? NetworkImage(
-                              '${ApiService.baseUrl}/uploads/${widget.existingData!['profileImage']}',
-                            )
-                            as ImageProvider
-                      : null),
-            child:
-                (_imageFile == null &&
-                    widget.existingData?['profileImage'] == null)
+            backgroundImage: imageProvider,
+            child: imageProvider == null
                 ? const Icon(Icons.person_outline, size: 60, color: Colors.grey)
                 : null,
           ),

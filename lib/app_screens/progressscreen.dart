@@ -113,8 +113,6 @@ class _ProgressScreenState extends State<ProgressScreen> {
     );
   }
 
-  // --- UI Components ---
-
   Widget _buildTimeTab(String label) {
     bool isSelected = selectedTimeFrame == label;
     return GestureDetector(
@@ -254,7 +252,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         ];
         xLabels = ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'];
         break;
-      default: // Week
+      default:
         spots = [
           const FlSpot(0, 70.5),
           const FlSpot(1, 70.2),

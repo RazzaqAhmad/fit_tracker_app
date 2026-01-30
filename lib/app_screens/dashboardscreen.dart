@@ -13,7 +13,6 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  // 1. Track the current active tab index
   int _currentIndex = 0;
 
   final List<Widget> _pages = [
@@ -27,7 +26,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // 2. Update the body to show the current page from the list
       body: IndexedStack(index: _currentIndex, children: _pages),
       bottomNavigationBar: _buildBottomNav(),
     );
@@ -38,9 +36,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       type: BottomNavigationBarType.fixed,
       selectedItemColor: const Color(0xFFFF8C3B),
       unselectedItemColor: Colors.grey,
-      // 3. Link the current index to the UI
       currentIndex: _currentIndex,
-      // 4. Add the logic to change pages when an icon is tapped
       onTap: (index) {
         setState(() {
           _currentIndex = index;

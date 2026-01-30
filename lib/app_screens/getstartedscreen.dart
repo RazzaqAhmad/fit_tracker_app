@@ -7,7 +7,6 @@ class GetstartedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // We use extendBody to allow the gradient to flow behind the BottomNav if desired
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -15,16 +14,12 @@ class GetstartedScreen extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFFFF8C3B), // Vibrant Orange
-              Color(0xFFE52E71), // Deep Pink/Magenta
-            ],
+            colors: [Color(0xFFFF8C3B), Color(0xFFE52E71)],
           ),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Logo Circle
             Container(
               padding: const EdgeInsets.all(20),
               decoration: const BoxDecoration(
@@ -32,13 +27,12 @@ class GetstartedScreen extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: const Icon(
-                Icons.timeline, // Representing the pulse/heartbeat icon
+                Icons.timeline,
                 size: 60,
                 color: Color(0xFFFF8C3B),
               ),
             ),
             const SizedBox(height: 20),
-            // Title
             const Text(
               'FitTrack',
               style: TextStyle(
@@ -56,12 +50,10 @@ class GetstartedScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 60),
-            // Get Started Button
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 40),
               child: ElevatedButton(
                 onPressed: () {
-                  // Navigate to the next screen or perform an action
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => const Setgoal()),
